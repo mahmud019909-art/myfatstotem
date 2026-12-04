@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "fxfasttotemequip",
+	"version": "${version}",
+	"name": "FX Fast Totem Equip",
+	"description": "Shift + right-click a Totem of Undying in your inventory to instantly equip it in your empty offhand.",
+	"authors": [
+		"FX"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.fx.fasttotemequip.client.FastTotemEquipClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "fxfasttotemequip.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
