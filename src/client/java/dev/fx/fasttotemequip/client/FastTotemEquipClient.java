@@ -23,26 +23,21 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 /**
  * FX Fast Totem Equip.
  *
- * <p>SHIFT + RIGHT-CLICK on a Totem of Undying in any player-inventory slot (hotbar or main
- * inventory) swaps it into the empty offhand using vanilla's own offhand-swap container action,
- * so the server sees exactly the same packet as pressing the swap-offhand key over that slot.
+ * <p>SHIFT + RIGHT-CLICK or SHIFT + LEFT-CLICK on a Totem of Undying in any player-inventory slot
+ * swaps it into the empty offhand. With the offhand occupied, right-click does nothing (and is
+ * swallowed) while left-click falls back to vanilla shift-click behaviour.
  */
 public final class FastTotemEquipClient implements ClientModInitializer {
-	/** Container "button" value that vanilla's SWAP action uses for the offhand. */
 	private static final int OFFHAND_SWAP_BUTTON = 40;
-
-	/** Player-inventory container slots 0..35 are hotbar (0-8) and main inventory (9-35). */
 	private static final int PLAYER_STORAGE_SLOT_COUNT = 36;
 
-	/** True while the matching right-button release of a handled click must be swallowed. */
-	private static boolean swallowNextRightRelease;
+	/** Mouse button whose release must be swallowed, or -1 if none. */
+	private static int swallowReleaseOfButton = -1;
 
 	@Override
 	public void onInitializeClient() {
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			if (screen instanceof AbstractContainerScreen<?>) {
-				// The handlers are stateless, so a second registration after a resize-triggered
-				// re-init is harmless: the first one to cancel a click stops the event chain.
 				ScreenMouseEvents.allowMouseClick(screen).register(FastTotemEquipClient::allowClick);
 				ScreenMouseEvents.allowMouseRelease(screen).register(FastTotemEquipClient::allowRelease);
 			}
@@ -51,11 +46,15 @@ public final class FastTotemEquipClient implements ClientModInitializer {
 
 	/** @return {@code false} to cancel the click (we handled it or deliberately block it). */
 	private static boolean allowClick(Screen screen, MouseButtonEvent event) {
-		if (event.button() != InputConstants.MOUSE_BUTTON_RIGHT) {
+		int button = event.button();
+		boolean right = button == InputConstants.MOUSE_BUTTON_RIGHT;
+		boolean left = button == InputConstants.MOUSE_BUTTON_LEFT;
+
+		if (!right && !left) {
 			return true;
 		}
 
-		swallowNextRightRelease = false;
+		swallowReleaseOfButton = -1;
 
 		Minecraft client = Minecraft.getInstance();
 
@@ -72,7 +71,6 @@ public final class FastTotemEquipClient implements ClientModInitializer {
 
 		AbstractContainerMenu menu = containerScreen.getMenu();
 
-		// Never interfere while the player is carrying an item on the cursor.
 		if (!menu.getCarried().isEmpty()) {
 			return true;
 		}
@@ -87,24 +85,25 @@ public final class FastTotemEquipClient implements ClientModInitializer {
 			return true;
 		}
 
-		// From here on the click is ours: swallow it so vanilla's shift-click quick-move
-		// can never also move the totem somewhere else.
-		swallowNextRightRelease = true;
-
-		// Offhand occupied: do nothing at all.
 		if (!player.getOffhandItem().isEmpty()) {
-			return false;
+			if (right) {
+				// Offhand occupied: right-click does nothing at all.
+				swallowReleaseOfButton = button;
+				return false;
+			}
+
+			// Left-click with a full offhand: leave vanilla shift-click alone.
+			return true;
 		}
 
-		// The container action is applied to the client menu immediately (prediction), so the
-		// offhand reads as occupied on any repeated event and cannot trigger a second swap.
+		swallowReleaseOfButton = button;
 		gameMode.handleContainerInput(menu.containerId, slot.index, OFFHAND_SWAP_BUTTON, ContainerInput.SWAP, player);
 		return false;
 	}
 
 	private static boolean allowRelease(Screen screen, MouseButtonEvent event) {
-		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && swallowNextRightRelease) {
-			swallowNextRightRelease = false;
+		if (swallowReleaseOfButton != -1 && event.button() == swallowReleaseOfButton) {
+			swallowReleaseOfButton = -1;
 			return false;
 		}
 
